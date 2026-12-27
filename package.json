@@ -1,0 +1,28 @@
+{
+  "name": "opencode-supabase-memory",
+  "version": "0.1.0",
+  "description": "Shared project memory for OpenCode with Supabase storage, automatic recall and a local web interface.",
+  "keywords": ["opencode", "opencode-plugin", "supabase", "memory"],
+  "type": "module",
+  "exports": "./dist/index.js",
+  "files": [
+    "dist",
+    "schemas",
+    "web",
+    "opencode-supabase-memory.jsonc"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.js",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.6.7",
+    "@types/node": "^24",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9"
+  }
+}

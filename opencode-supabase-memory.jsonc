@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  // Empty fields use SUPABASE_URL, SUPABASE_SECRET_KEY and SUPABASE_ACCESS_TOKEN.
+  // You can also specify a variable explicitly: "secretKey": "{env:SUPABASE_SECRET_KEY}".
+  "supabase": {
+    "url": "",
+    "secretKey": "",
+    // Required to create missing database objects automatically.
+    "accessToken": ""
+  },
+  "web": {
+    // Enable the local memory management interface.
+    "enabled": true,
+    // Loopback only. Anyone on this computer can manage all projects.
+    "host": "127.0.0.1",
+    // Open http://127.0.0.1:4848 in your browser.
+    "port": 4848
+  },
+  "memory": {
+    // Language for new observations: "ru" Russian, "en" English, "de" German, "es" Spanish.
+    "language": "ru",
+    "autoRecall": true,
+    // Provide the agent with project memory instructions.
+    "agentInstructions": true,
+    // Use additional model calls to extract facts after replies.
+    "autoCapture": false,
+    "captureOnCompaction": true,
+    "deduplicate": true,
+    "maxResults": 10,
+    "maxContextTokens": 2000
+  },
+  "debug": false
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project memory · OpenCode</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h6l3 3h7q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20"/></symbol>
+    <symbol id="nodes" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></symbol>
+    <symbol id="note-icon" viewBox="0 0 24 24"><path d="M4 5q0-2 2-2h12q2 0 2 2v10l-6 6H6q-2 0-2-2zM14 21v-6h6M8 8h8M8 12h5"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z"/></symbol>
+    <symbol id="sync" viewBox="0 0 24 24"><path d="M21 10a9 9 0 0 0-16-4L3 9m0-6v6h6M3 14a9 9 0 0 0 16 4l2-3m0 6v-6h-6"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="pencil" viewBox="0 0 24 24"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/></symbol>
+    <symbol id="glass" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  </svg>
+  <header>
+    <div class="brand"><svg aria-hidden="true"><use href="#layers"/></svg></div>
+    <h1>Project Memory</h1>
+    <span id="connection" role="status">Connecting</span>
+    <button id="theme" class="icon"></button>
+    <button id="refresh" class="icon" title="Refresh" aria-label="Refresh"><svg aria-hidden="true"><use href="#sync"/></svg></button>
+  </header>
+  <p role="status" id="status">Loading projects…</p>
+  <main hidden>
+    <div id="summary" aria-label="Memory statistics"></div>
+    <div class="filters">
+      <label>Project<span class="select"><select id="projects"></select></span></label>
+      <label>Entity<span class="select"><select id="entities" aria-label="Filter by entity"></select></span></label>
+      <label class="search">Search<span><svg aria-hidden="true"><use href="#glass"/></svg>
+        <input type="search" id="search" aria-label="Search memory" placeholder="Search observations or entities"></span></label>
+    </div>
+    <section class="panel">
+      <div class="bar list-heading">
+        <h2>Observations <span id="project-name"></span></h2>
+        <button id="add" class="primary"><svg aria-hidden="true"><use href="#plus"/></svg>Add observation</button>
+      </div>
+      <p id="privacy"></p>
+      <div id="list"></div>
+      <footer class="paging">
+        <span id="page" aria-live="polite"></span>
+        <nav aria-label="Pages">
+          <button id="prev" aria-label="Previous page" title="Previous page">‹</button>
+          <span id="pages"></span>
+          <button id="next" aria-label="Next page" title="Next page">›</button>
+        </nav>
+      </footer>
+    </section>
+    <div class="bottom"><small>OpenCode / Supabase</small>
+      <button class="danger" id="remove"><svg aria-hidden="true"><use href="#trash"/></svg>Delete project</button>
+    </div>
+  </main>
+  <dialog aria-labelledby="heading">
+    <form>
+      <h2 id="heading"></h2>
+      <p id="details"></p>
+      <label id="owner">Entity (leave blank for a project note)
+        <input id="entity" list="names" maxlength="256" autocomplete="off">
+        <datalist id="names"></datalist>
+      </label>
+      <label id="note">Observation<textarea id="content" rows="6" maxlength="12000"></textarea></label>
+      <label id="verify">Type the project name to confirm<input id="confirmation" autocomplete="off"></label>
+      <p id="error" role="alert"></p>
+      <footer><button type="button" id="cancel">Cancel</button><button id="submit">Save</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>
