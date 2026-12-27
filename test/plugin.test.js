@@ -35,10 +35,6 @@ async function fixture(t) {
       memory_add_observations: body?.p_observations?.map((content) => ({
         content,
       })),
-      memory_search_embeddings: [
-        { entity_name: "API", entity_type: "server", distance: 0.1 },
-      ],
-      embeddings: { data: [{ embedding: [1, 0] }] },
     };
     return Response.json(data[name] ?? null);
   };
@@ -164,7 +160,6 @@ test("JSONC: ссылки {env:ИМЯ}, прямые значения и пус�
     ...env,
     CUSTOM_KEY: "custom-key",
     CUSTOM_TOKEN: "custom-token",
-    CUSTOM_API: "custom-api",
   };
   const raw = JSON.stringify({
     supabase: {
@@ -172,14 +167,12 @@ test("JSONC: ссылки {env:ИМЯ}, прямые значения и пус�
       secretKey: "{env:CUSTOM_KEY}",
       accessToken: "{env:CUSTOM_TOKEN}",
     },
-    embedding: { apiKey: "{env:CUSTOM_API}" },
   });
   await writeFile(config.file, raw);
   const c = await load("/work/demo", vars);
   assert.equal(c.url, env.SUPABASE_URL);
   assert.equal(c.secretKey, vars.CUSTOM_KEY);
   assert.equal(c.accessToken, vars.CUSTOM_TOKEN);
-  assert.equal(c.apiKey, vars.CUSTOM_API);
   assert.ok(c.sensitive(vars.CUSTOM_KEY));
   assert.equal(await readFile(config.file, "utf8"), raw);
   assert.equal((await load("/work/demo", env)).secretKey, "");
@@ -190,16 +183,16 @@ test("JSONC: ссылки {env:ИМЯ}, прямые значения и пус�
   await writeFile(config.file, raw.replace("env:CUSTOM_KEY", "env.CUSTOM_KEY"));
   await assert.rejects(load("/work/demo", vars), /Проверьте настройки/);
 });
-test("JSONC: embedding отсутствует в шаблоне, старые настройки работают", async (t) => {
+test("JSONC: старый блок embedding игнорируется", async (t) => {
   const { config, env } = await fixture(t);
   assert.ok(!(await readFile(config.file, "utf8")).includes('"embedding"'));
-  assert.equal(config.embed, false);
-  assert.equal(config.dimensions, 1536);
+  assert.equal("embed" in config, false);
+  assert.equal("dimensions" in config, false);
   await writeFile(config.file, '{"embedding":{"enabled":true,"dimensions":512}}');
   const custom = await load("/work/demo", env);
-  assert.equal(custom.embed, true);
-  assert.equal(custom.dimensions, 512);
-  assert.equal(custom.model, "text-embedding-3-small");
+  assert.equal("embed" in custom, false);
+  assert.equal("dimensions" in custom, false);
+  assert.equal(custom.project, "demo");
 });
 test("Поиск, проектные наблюдения и изоляция", async (t) => {
   const { db, calls } = await fixture(t);
@@ -224,20 +217,14 @@ test("RPC: дубликаты, фильтрация секретов и точн
   assert.equal(u.searchParams.get("content"), 'in.("тест,\\"а\\"")');
   assert.equal(u.searchParams.get("entity_name"), "eq.API");
 });
-test("Векторный поиск, размерность и раздельные ключи", async (t) => {
-  const { db, config, calls } = await fixture(t);
-  Object.assign(config, {
-    embed: true,
-    dimensions: 2,
-    apiKey: "mock-openai-key",
-  });
-  await assert.rejects(db.nearest([0]));
-  assert.equal((await db.search("backend"))[0].name, "API");
+test("Поиск только текстовый и не обращается к embeddings", async (t) => {
+  const { db, calls } = await fixture(t);
+  assert.equal((await db.search("порт"))[0].name, "API");
   assert.equal(
-    calls.find((c) => c.name === "embeddings").options.headers.apikey,
-    undefined,
+    calls.some((c) => /embedding/.test(c.name) || c.name === "embeddings"),
+    false,
   );
-  assert.equal(calls.at(-1).body.p_project, "demo");
+  assert.ok(calls.slice(1).every((c) => c.u.searchParams.get("project") === "eq.demo"));
 });
 test("Автоматическая настройка пустой, неполной и готовой базы", async (t) => {
   const { config } = await fixture(t);
@@ -261,8 +248,7 @@ test("Автоматическая настройка пустой, неполн
     assert.match(queries[0], /to_regprocedure/);
     assert.equal(queries.length, state === "ready" ? 1 : 2);
     if (state !== "ready") {
-      assert.match(queries[1], /extensions.vector\(1536\)/);
-      assert.doesNotMatch(queries[1], /DROP TABLE|CREATE OR REPLACE|{{embedding_dimensions}}/);
+      assert.doesNotMatch(queries[1], /vector|embedding|DROP TABLE|CREATE OR REPLACE/);
     }
   }
 });
@@ -385,7 +371,7 @@ test("OpenCode: команда, контекст, сжатие, завершен
     },
   });
   t.after(cleanup);
-  assert.equal(tools.length, 12);
+  assert.equal(tools.length, 10);
   assert.ok(tools.some((tool) => tool.name === "memory_update_observation"));
   assert.equal(commands[0].name, "memory");
   await commands[0].execute({ sessionID: "session", prompt: { text: "save" } });

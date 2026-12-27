@@ -45,18 +45,13 @@ export async function load(directory: string, env = process.env) {
   // В старых файлах сохраняем явный запрет на изменение базы.
   defaults.supabase.autoInitSchema = true;
   defaults.supabase.readBashExports = false;
-  defaults.embedding = {
-    enabled: false,
-    provider: "openai",
-    model: "text-embedding-3-small",
-    dimensions: 1536,
-    apiKey: "",
-  };
   const invalid = () => {
     throw new Error(`Проверьте настройки в ${file}`);
   };
   if (errors.length || !raw || typeof raw !== "object" || Array.isArray(raw))
     invalid();
+  // Ignore the legacy embedding block from older configs.
+  delete raw.embedding;
   function group(key: string) {
     const obj = key ? (raw[key] ?? {}) : raw;
     const base = key ? defaults[key] : defaults;
@@ -72,7 +67,6 @@ export async function load(directory: string, env = process.env) {
   }
   const { enabled, debug } = group("");
   const s = group("supabase"),
-    e = group("embedding"),
     m = group("memory"),
     w = group("web"),
     p = group("project");
@@ -88,9 +82,7 @@ export async function load(directory: string, env = process.env) {
     !/^[a-z0-9][a-z0-9_.-]{0,127}$/i.test(project)
   )
     invalid();
-  const dimensions = Number(env.EMBEDDING_DIMENSIONS || e.dimensions);
   for (const [n, max] of [
-    [dimensions, 4096],
     [w.port, 65535],
     [m.maxResults, 100],
     [m.maxContextTokens, 32000],
@@ -106,7 +98,6 @@ export async function load(directory: string, env = process.env) {
   }
   let url = setting(s.url, "SUPABASE_URL").replace(/\/+$/, "");
   if (url && !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(url)) invalid();
-  if (e.provider !== "openai") invalid();
   let secretKey = setting(s.secretKey, "SUPABASE_SECRET_KEY");
   let accessToken = setting(s.accessToken, "SUPABASE_ACCESS_TOKEN");
   if (enabled && s.readBashExports && !url && !secretKey &&
@@ -123,7 +114,6 @@ export async function load(directory: string, env = process.env) {
       accessToken = "";
     }
   }
-  const apiKey = setting(e.apiKey, "OPENAI_API_KEY");
   return {
     file,
     enabled: Boolean(enabled),
@@ -138,10 +128,6 @@ export async function load(directory: string, env = process.env) {
     secretKey,
     accessToken,
     autoInit: Boolean(s.autoInitSchema),
-    dimensions,
-    apiKey,
-    model: String(e.model),
-    embed: Boolean(e.enabled),
     recall: Boolean(m.autoRecall),
     agentInstructions: Boolean(m.agentInstructions),
     language: String(m.language).toLowerCase(),
@@ -152,7 +138,7 @@ export async function load(directory: string, env = process.env) {
     dedup: Boolean(m.deduplicate),
     sensitive(text: string) {
       return (
-        [secretKey, accessToken, apiKey].some((k) => k && text.includes(k)) ||
+        [secretKey, accessToken].some((k) => k && text.includes(k)) ||
         /sb_(secret|publishable|p)_|sbp_|sk-[\w-]{12}|gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.|bearer\s+\S+|-----BEGIN .*PRIVATE KEY|:\/\/[^/\s]+:[^/\s]+@|(?:пароль|токен|password|token|secret(?:_?key)?|api[_-]?key)\\?["']?\s*[:=]\s*\S/i.test(
           text,
         )

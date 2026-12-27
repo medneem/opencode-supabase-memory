@@ -14,7 +14,6 @@ type Row = {
   content: string;
   created_at: string;
 };
-type Hit = { entity_name: string; entity_type: string; distance: number };
 const words = (s: string) => [
   ...new Set(s.toLowerCase().match(/[\p{L}\p{N}_]+/gu)),
 ];
@@ -66,7 +65,7 @@ export class Memory {
   }
 
   private async connect() {
-    const { url, secretKey, accessToken, autoInit, dimensions } = this.c;
+    const { url, secretKey, accessToken, autoInit } = this.c;
     if (!url || !secretKey)
       throw new Error("Укажите SUPABASE_URL и SUPABASE_SECRET_KEY");
     const probe = () => this.rest("rpc/memory_assert_service_role", {});
@@ -97,12 +96,11 @@ export class Memory {
       throw new SchemaError("Не удалось проверить схему Supabase");
     if (ready && !missing) return;
     if (!ready) {
-      if (dimensions > 2000) throw new Error("Проверьте параметры инициализации схемы");
       const sql = await readFile(
         new URL("../schemas/supabase_schema.sql", import.meta.url),
         "utf8",
       );
-      await query(sql.replaceAll("{{embedding_dimensions}}", String(dimensions)));
+      await query(sql);
     }
     // После DDL PostgREST обновляет кеш асинхронно.
     for (const delay of [0, 200, 500, 1000, 2000]) {
@@ -220,7 +218,6 @@ export class Memory {
       p_observations: values,
       p_entity_name: name ?? null,
     });
-    if (name && rows.length) await this.index(name);
     return rows.map((r) => r.content);
   }
   async create(entities: Entity[]) {
@@ -229,7 +226,6 @@ export class Memory {
       "create_entities",
       { p_entities: entities },
     );
-    for (const r of rows) await this.index(r.name);
     return rows.map((r) => ({
       name: r.name,
       entityType: r.entity_type,
@@ -256,7 +252,6 @@ export class Memory {
       { content },
       "PATCH",
     );
-    if (name && rows.length) await this.index(name);
     return { updated: rows.length };
   }
   async forget(values: string[], name?: string) {
@@ -271,57 +266,7 @@ export class Memory {
       undefined,
       "DELETE",
     );
-    if (name && rows.length) await this.index(name);
     return rows.length;
-  }
-  private validate(vector: number[]) {
-    if (vector.length !== this.c.dimensions || !vector.every(Number.isFinite))
-      throw new Error("Некорректный вектор");
-    return vector;
-  }
-  async upsert(name: string, vector: number[]) {
-    await this.rpc("upsert_embedding", {
-      p_name: name,
-      p_embedding: this.validate(vector),
-    });
-    return { ok: true };
-  }
-  async nearest(vector: number[], limit = this.c.limit) {
-    const hits = await this.rpc<Hit[]>("search_embeddings", {
-      p_embedding: this.validate(vector),
-      p_limit: limit,
-    });
-    return hits.map((h) => ({
-      entityName: h.entity_name,
-      entityType: h.entity_type,
-      distance: h.distance,
-    }));
-  }
-  private async embedding(input: string) {
-    this.check(input);
-    const { model, apiKey, dimensions } = this.c;
-    if (!apiKey) throw new Error("Нет OPENAI_API_KEY");
-    const result = await this.request<{ data: { embedding: number[] }[] }>(
-      "https://api.openai.com/v1/embeddings",
-      { Authorization: `Bearer ${apiKey}` },
-      { model, dimensions, input: input.slice(0, 8000) },
-    );
-    return result.data[0].embedding;
-  }
-  private async index(name: string) {
-    if (!this.c.embed) return;
-    try {
-      const [e] = await this.graph([name]);
-      if (e)
-        await this.upsert(
-          name,
-          await this.embedding(
-            [name, e.entityType, ...e.observations].join("\n"),
-          ),
-        );
-    } catch {
-      this.warn("обновление вектора");
-    }
   }
   warn(stage: string) {
     if (this.c.debug)
@@ -331,31 +276,18 @@ export class Memory {
     const terms = words(query).slice(0, 50);
     if (!terms.length) return [];
     await this.init();
-    const [entities, hits] = await Promise.all([
-      this.graph(),
-      this.c.embed
-        ? this.embedding(query)
-            .then((v) => this.nearest(v))
-            .catch(() => {
-              this.warn("векторный поиск");
-              return [];
-            })
-        : [],
-    ]);
+    const entities = await this.graph();
     const score = (text: string) => {
       const lower = text.toLowerCase();
       return terms.filter((t) => lower.includes(t)).length;
     };
     return entities
       .map((e) => {
-        const hit = hits.find((h) => h.entityName === e.name);
         const notes = e.observations
           .map((text) => ({ text, n: score(text) }))
           .sort((a, b) => b.n - a.n);
         const rank =
-          2 * score(`${e.name} ${e.entityType}`) +
-          (notes[0]?.n ?? 0) +
-          (hit ? Math.max(0, 1 - hit.distance) : 0);
+          2 * score(`${e.name} ${e.entityType}`) + (notes[0]?.n ?? 0);
         return {
           rank,
           entity: {

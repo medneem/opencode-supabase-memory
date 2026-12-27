@@ -5,8 +5,9 @@ This plugin saves project facts and decisions in Supabase so OpenCode can recall
 them on any computer. Use the same Supabase database and project name on each
 machine. By default, the project name is the repository folder name.
 
-OpenCode automatically looks up relevant memories as you work. The plugin
-stores individual notes in Supabase, not full chat transcripts.
+OpenCode automatically looks up relevant memories by matching words in notes
+and entity names as you work. The plugin stores individual notes in Supabase,
+not full chat transcripts, and needs no embedding API or vector extension.
 
 ## Quick start
 

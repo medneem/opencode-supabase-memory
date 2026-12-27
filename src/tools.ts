@@ -74,7 +74,7 @@ export async function register(ctx: Plugin.Context, db: Memory) {
             if (e instanceof SchemaError) throw e;
             const reason =
               e instanceof Error &&
-              /^(HTTP \d{3}|Укажите SUPABASE_URL и SUPABASE_SECRET_KEY|Обнаружен возможный секрет|Некорректный вектор|Проверьте параметры инициализации схемы)$/.test(
+              /^(HTTP \d{3}|Укажите SUPABASE_URL и SUPABASE_SECRET_KEY|Обнаружен возможный секрет)$/.test(
                 e.message,
               )
                 ? e.message
@@ -88,7 +88,6 @@ export async function register(ctx: Plugin.Context, db: Memory) {
       const state = {
         project: c.project,
         file: c.file,
-        embedding: c.embed,
         autoRecall: c.recall,
         agentInstructions: c.agentInstructions,
         language: c.language,
@@ -165,29 +164,6 @@ export async function register(ctx: Plugin.Context, db: Memory) {
       "Удалить точные тексты наблюдений. Без entityName — только из проекта.",
       notes,
       (a: Notes) => db.forget(a.observations, a.entityName),
-    );
-    const embedding = {
-      type: "array",
-      items: { type: "number" },
-      minItems: c.dimensions,
-      maxItems: c.dimensions,
-    };
-    tool(
-      "upsert_embedding",
-      "Установить готовый вектор сущности",
-      object({ entityName: name, embedding }),
-      (a: { entityName: string; embedding: number[] }) =>
-        db.upsert(a.entityName, a.embedding),
-    );
-    tool(
-      "search_embeddings",
-      "Поиск по готовому вектору",
-      object(
-        { embedding, limit: { type: "integer", minimum: 1, maximum: 100 } },
-        ["embedding"],
-      ),
-      (a: { embedding: number[]; limit?: number }) =>
-        db.nearest(a.embedding, a.limit),
     );
   });
 }
