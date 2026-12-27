@@ -18,6 +18,24 @@ const words = (s: string) => [
   ...new Set(s.toLowerCase().match(/[\p{L}\p{N}_]+/gu)),
 ];
 const quoted = (s: string) => `"${s.replace(/[\\"]/g, "\\$&")}"`;
+const MAX_PARALLEL_REQUESTS = 3;
+let activeRequests = 0;
+const waitingRequests: (() => void)[] = [];
+async function limited<T>(task: () => Promise<T>): Promise<T> {
+  if (activeRequests >= MAX_PARALLEL_REQUESTS)
+    await new Promise<void>((resolve) => waitingRequests.push(resolve));
+  else activeRequests++;
+  try {
+    return await task();
+  } finally {
+    const next = waitingRequests.shift();
+    if (next) next();
+    else activeRequests--;
+  }
+}
+const transientNetworkError = (error: unknown) =>
+  error instanceof Error &&
+  (error.name === "TypeError" || error.name === "TimeoutError");
 
 export class SchemaError extends Error {}
 
@@ -33,15 +51,27 @@ export class Memory {
     headers: Record<string, string>,
     body?: unknown,
     method = body ? "POST" : "GET",
-    timeout = 5000,
+    timeout = 15000,
+    retries = method === "GET" ? 2 : 0,
   ): Promise<T> {
-    const r = await this.http(url, {
-      method,
-      headers: { "Content-Type": "application/json", ...headers },
-      redirect: "error",
-      signal: AbortSignal.timeout(timeout),
-      body: JSON.stringify(body),
-    });
+    let r!: Response;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        r = await limited(() =>
+          this.http(url, {
+            method,
+            headers: { "Content-Type": "application/json", ...headers },
+            redirect: "error",
+            signal: AbortSignal.timeout(timeout),
+            body: JSON.stringify(body),
+          }),
+        );
+        break;
+      } catch (e) {
+        if (attempt >= retries || !transientNetworkError(e)) throw e;
+        await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+      }
+    }
     if (!r.ok) {
       if (r.status === 404 && url.startsWith(`${this.c.url}/rest/v1/`)) {
         const code = (await r.json().catch(() => null))?.code;
@@ -54,21 +84,21 @@ export class Memory {
     return JSON.parse(text || "null");
   }
 
-  private rest<T>(path: string, body?: unknown, method?: string) {
+  private rest<T>(path: string, body?: unknown, method?: string, retries?: number) {
     const { url, secretKey } = this.c;
     const headers: Record<string, string> = { apikey: secretKey };
     if (secretKey.startsWith("eyJ"))
       headers.Authorization = `Bearer ${secretKey}`;
     if (method === "DELETE" || method === "PATCH")
       headers.Prefer = "return=representation";
-    return this.request<T>(`${url}/rest/v1/${path}`, headers, body, method);
+    return this.request<T>(`${url}/rest/v1/${path}`, headers, body, method, undefined, retries);
   }
 
   private async connect() {
     const { url, secretKey, accessToken, autoInit } = this.c;
     if (!url || !secretKey)
       throw new Error("Укажите SUPABASE_URL и SUPABASE_SECRET_KEY");
-    const probe = () => this.rest("rpc/memory_assert_service_role", {});
+    const probe = () => this.rest("rpc/memory_assert_service_role", {}, "POST", 2);
     let missing = false;
     try {
       await probe();
@@ -88,6 +118,7 @@ export class Memory {
         { query: sql },
         "POST",
         30000,
+        2,
       );
     const check = await readFile(new URL("../schemas/check.sql", import.meta.url), "utf8");
     const result = await query(check);

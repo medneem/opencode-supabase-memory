@@ -1,6 +1,6 @@
 {
   "name": "opencode-supabase-memory",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Shared project memory for OpenCode with Supabase storage, automatic recall and a local web interface.",
   "keywords": ["opencode", "opencode-plugin", "supabase", "memory"],
   "type": "module",

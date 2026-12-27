@@ -194,6 +194,57 @@ test("JSONC: старый блок embedding игнорируется", async (t
   assert.equal("dimensions" in custom, false);
   assert.equal(custom.project, "demo");
 });
+test("Повтор GET при временном сетевом сбое и лимит параллельных запросов", async (t) => {
+  const { config, http } = await fixture(t);
+  let failures = 1;
+  const retryDb = new Memory(config, async (url, opts) => {
+    if ((opts.method ?? "GET") === "GET" && failures > 0) {
+      failures--;
+      throw new TypeError("fetch failed");
+    }
+    return http(url, opts);
+  });
+  assert.equal((await retryDb.search("порт"))[0].name, "API");
+  assert.equal(failures, 0);
+
+  let posts = 0;
+  const writeDb = new Memory(config, async (url, opts) => {
+    if ((opts.method ?? "GET") === "POST" && url.includes("memory_add_observations")) {
+      posts++;
+      throw new TypeError("fetch failed");
+    }
+    return http(url, opts);
+  });
+  await assert.rejects(writeDb.add(["факт"]));
+  assert.equal(posts, 1);
+
+  let probes = 0;
+  const probeDb = new Memory(config, async (url, opts) => {
+    if (url.includes("memory_assert_service_role") && probes++ === 0)
+      throw new TypeError("fetch failed");
+    return http(url, opts);
+  });
+  assert.equal((await probeDb.search("порт"))[0].name, "API");
+  assert.equal(probes, 2);
+
+  let active = 0,
+    maxActive = 0;
+  const parallelDb = new Memory(config, async (url, opts) => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    try {
+      return await http(url, opts);
+    } finally {
+      active--;
+    }
+  });
+  const results = await Promise.all(
+    Array.from({ length: 8 }, () => parallelDb.search("порт")),
+  );
+  assert.equal(results.every((r) => r[0].name === "API"), true);
+  assert.ok(maxActive <= 3, `maxActive=${maxActive}`);
+});
 test("Поиск, проектные наблюдения и изоляция", async (t) => {
   const { db, calls } = await fixture(t);
   assert.equal((await db.search("ПОРТ"))[0].name, "API");
